@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panda VSS - Protect Your Script</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #0a0a0a;
+            color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            background-color: #111111;
+            border: 1px solid #ff4444;
+            border-radius: 8px;
+            padding: 40px;
+            max-width: 700px;
+            width: 100%;
+        }
+        h1 {
+            color: #ff4444;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+        }
+        textarea {
+            width: 100%;
+            height: 250px;
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            border: 1px solid #333;
+            border-radius: 4px;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 14px;
+            resize: vertical;
+        }
+        button {
+            background-color: #ff4444;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            margin-top: 20px;
+            width: 100%;
+        }
+        button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 25px;
+            padding: 15px;
+            background-color: #1a1a1a;
+            border-radius: 4px;
+            display: none;
+            border-left: 4px solid #ff4444;
+        }
+        .result h3 {
+            margin-top: 0;
+            color: #ff4444;
+        }
+        .result a {
+            color: #4caf50;
+            word-break: break-all;
+        }
+        .error {
+            color: #ff4444;
+            white-space: pre-line;
+        }
+        .loading {
+            color: #ffaa00;
+        }
+        hr {
+            border-color: #333;
+            margin: 20px 0;
+        }
+        .footer {
+            text-align: center;
+            color: #555;
+            font-size: 12px;
+            margin-top: 20px;
+        }
+        .status {
+            background: #1a1a1a;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            font-size: 12px;
+            text-align: center;
+        }
+        .connected {
+            color: #4caf50;
+        }
+        .disconnected {
+            color: #ff4444;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>PANDA VSS</h1>
+        <div class="subtitle">Virtual Script Storage Protection</div>
+        
+        <div class="status" id="status">
+            Checking connection...
+        </div>
+        
+        <textarea id="luaInput" placeholder="Paste your Lua script here..."></textarea>
+        
+        <button id="protectBtn">Protection Script</button>
+        
+        <div id="result" class="result"></div>
+        
+        <hr>
+        <div class="footer">
+            Panda VSS - Virtual Script Storage Protection
+        </div>
+    </div>
+
+    <script>
+        // USE 127.0.0.1 - THIS WORKS ON THE SAME DEVICE
+        const API_URL = 'http://127.0.0.1:5000';
+        
+        const protectBtn = document.getElementById('protectBtn');
+        const luaInput = document.getElementById('luaInput');
+        const resultDiv = document.getElementById('result');
+        const statusDiv = document.getElementById('status');
+
+        async function testConnection() {
+            try {
+                const response = await fetch(`${API_URL}/ping`);
+                const data = await response.json();
+                if (data.status === 'ok') {
+                    statusDiv.innerHTML = `✅ Connected to API at ${API_URL}`;
+                    statusDiv.className = 'status connected';
+                }
+            } catch (error) {
+                statusDiv.innerHTML = `❌ Cannot connect to ${API_URL}<br>Make sure Python server is running in Termux`;
+                statusDiv.className = 'status disconnected';
+            }
+        }
+
+        testConnection();
+
+        protectBtn.addEventListener('click', async () => {
+            const luaSource = luaInput.value.trim();
+            
+            if (!luaSource) {
+                showResult('Please enter your Lua script first.', 'error');
+                return;
+            }
+            
+            protectBtn.disabled = true;
+            protectBtn.textContent = 'Processing...';
+            showResult('Protecting your script...', 'loading');
+            
+            try {
+                const response = await fetch(`${API_URL}/api/protect`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ lua_source: luaSource })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    const successHtml = `
+                        <h3>SUCCESSFUL PROTECTION</h3>
+                        <p>Your script has been protected.</p>
+                        <p><strong>Protected Link:</strong><br>
+                        <a href="${data.protected_url}" target="_blank">${data.protected_url}</a></p>
+                        <p><strong>Test in browser:</strong> Open the link above = Access Denied page<br>
+                        <strong>Use in Roblox executor:</strong> loadstring(game:HttpGet("${data.protected_url}"))()</p>
+                    `;
+                    showResult(successHtml, 'success');
+                    luaInput.value = '';
+                } else {
+                    showResult(`Error: ${data.message}`, 'error');
+                }
+            } catch (error) {
+                showResult(`Error: ${error.message}\n\nMake sure Python is running in Termux`, 'error');
+            } finally {
+                protectBtn.disabled = false;
+                protectBtn.textContent = 'Protection Script';
+            }
+        });
+        
+        function showResult(message, type) {
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = message;
+            resultDiv.className = 'result';
+            if (type === 'error') {
+                resultDiv.classList.add('error');
+            } else if (type === 'loading') {
+                resultDiv.classList.add('loading');
+            }
+        }
+    </script>
+</body>
+</html>
